@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Sima Qian: Interactive Dashboard</title>
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <style>
+        :root {
+            --bg-dark: #0f111a;
+            --text-light: #e2e8f0;
+            --accent: #2563eb;
+            --gold: #fbbf24;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-dark);
+            color: var(--text-light);
+            font-family: 'Inter', -apple-system, sans-serif;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+        header {
+            padding: 20px 40px;
+            background: linear-gradient(180deg, rgba(15,17,26,1) 0%, rgba(15,17,26,0) 100%);
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 1000;
+            pointer-events: none;
+        }
+        h1 {
+            margin: 0;
+            font-size: 24px;
+            font-weight: 300;
+            letter-spacing: 2px;
+            color: var(--gold);
+        }
+        #map {
+            flex-grow: 1;
+            width: 100%;
+            background-color: #000; /* Dark space behind map */
+        }
+        .timeline-container {
+            position: absolute;
+            bottom: 30px;
+            left: 30px;
+            width: 250px;
+            background: rgba(15, 17, 26, 0.85);
+            backdrop-filter: blur(10px);
+            padding: 15px 20px;
+            border-radius: 12px;
+            border: 1px solid rgba(255,255,255,0.1);
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .year-display {
+            font-size: 20px;
+            font-weight: 600;
+            color: var(--gold);
+            margin-bottom: 2px;
+            font-variant-numeric: tabular-nums;
+        }
+        .era-display {
+            font-size: 11px;
+            color: #94a3b8;
+            margin-bottom: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            text-align: center;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 6px;
+            min-height: 20px;
+        }
+        input[type=range] {
+            width: 100%;
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: var(--gold);
+            cursor: pointer;
+            margin-top: -8px;
+            box-shadow: 0 0 10px rgba(251, 191, 36, 0.5);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: rgba(255,255,255,0.2);
+            border-radius: 2px;
+        }
+
+        /* Filter Panel Styles */
+        .filter-panel {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(15, 17, 26, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 10px 20px;
+            border-radius: 30px;
+            border: 1px solid rgba(255,255,255,0.1);
+            z-index: 1000;
+            display: flex;
+            gap: 10px;
+            overflow-x: auto;
+            max-width: 80%;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+        }
+        .filter-btn {
+            background: transparent;
+            border: 1px solid rgba(255,255,255,0.2);
+            color: #94a3b8;
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            white-space: nowrap;
+        }
+        .filter-btn:hover {
+            color: #fff;
+            border-color: rgba(255,255,255,0.5);
+        }
+        .filter-btn.active {
+            background: var(--gold);
+            color: #000;
+            border-color: var(--gold);
+            font-weight: 600;
+        }
+        
+        /* Custom Map Marker styles */
+        .event-marker {
+            border-radius: 50%;
+            transition: all 0.3s ease;
+        }
+        .event-marker.faded {
+            opacity: 0.15;
+            filter: grayscale(80%);
+        }
+        
+        /* Custom Popup styles */
+        .leaflet-popup-content-wrapper {
+            background: rgba(15, 17, 26, 0.95) !important;
+            backdrop-filter: blur(10px);
+            color: var(--text-light) !important;
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 8px;
+            padding: 0;
+            width: 320px;
+        }
+        .leaflet-popup-tip {
+            background: rgba(15, 17, 26, 0.95) !important;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .popup-inner {
+            padding: 20px;
+        }
+        .popup-title {
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--gold);
+            margin: 0 0 10px 0;
+            line-height: 1.4;
+        }
+        .popup-meta {
+            font-size: 12px;
+            color: #94a3b8;
+            margin-bottom: 12px;
+            display: flex;
+            justify-content: space-between;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            padding-bottom: 8px;
+        }
+        .popup-desc {
+            font-size: 13px;
+            line-height: 1.6;
+            color: #cbd5e1;
+            margin-bottom: 15px;
+            max-height: 150px;
+            overflow-y: auto;
+        }
+        .popup-aspects {
+            background: rgba(0,0,0,0.3);
+            border-radius: 6px;
+            padding: 10px;
+        }
+        .aspect-row {
+            margin-bottom: 6px;
+            font-size: 11px;
+            line-height: 1.4;
+        }
+        .aspect-label {
+            color: var(--gold);
+            font-weight: 600;
+        }
+        .stylist-summon-btn {
+            width: 100%;
+            margin-top: 15px;
+            background: linear-gradient(135deg, #2563eb, #1e40af);
+            color: white;
+            border: none;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: bold;
+            letter-spacing: 0.5px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .stylist-summon-btn:hover {
+            box-shadow: 0 0 10px rgba(37, 99, 235, 0.5);
+            transform: translateY(-1px);
+        }
+        .leaflet-container a.leaflet-popup-close-button {
+            color: #fff;
+            top: 10px;
+            right: 10px;
+        }
+    
+        /* Immersion Panel Styles */
+        .immersion-panel {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 350px;
+            max-height: 80vh;
+            background: rgba(15, 17, 26, 0.95);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 12px;
+            padding: 20px;
+            z-index: 1000;
+            overflow-y: auto;
+            transform: translateX(400px);
+            transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            box-shadow: -5px 0 25px rgba(0,0,0,0.5);
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        .immersion-panel.active {
+            transform: translateX(0);
+        }
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(251, 191, 36, 0.3);
+            padding-bottom: 10px;
+        }
+        .panel-title {
+            color: var(--gold);
+            font-size: 18px;
+            font-weight: 600;
+            margin: 0;
+            letter-spacing: 1px;
+        }
+        .close-btn {
+            background: none;
+            border: none;
+            color: #94a3b8;
+            font-size: 24px;
+            cursor: pointer;
+            padding: 0;
+            line-height: 1;
+        }
+        .close-btn:hover {
+            color: #fff;
+        }
+        .immersion-section {
+            background: rgba(255,255,255,0.03);
+            border-radius: 8px;
+            padding: 12px;
+            border-left: 3px solid var(--accent);
+        }
+        .section-label {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #94a3b8;
+            margin-bottom: 6px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .section-content {
+            font-size: 13px;
+            line-height: 1.6;
+            color: #cbd5e1;
+        }
+        .stylist-badge {
+            display: inline-block;
+            background: linear-gradient(135deg, #2563eb, #1e40af);
+            color: white;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 10px;
+            font-weight: bold;
+            letter-spacing: 1px;
+            margin-bottom: 10px;
+        }
+
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>AI SIMA QIAN</h1>
+        <div style="font-size: 12px; color: #94a3b8; margin-top: 4px;">Morphological Events Dashboard</div>
+    </header>
+
+    <div id="civFilterPanel" class="filter-panel">
+        <button class="filter-btn active" onclick="setFilter('All')">🌍 All</button>
+        <button class="filter-btn" onclick="setFilter('中华')">🐉 Chinese</button>
+        <button class="filter-btn" onclick="setFilter('古典')">🏛️ Classical</button>
+        <button class="filter-btn" onclick="setFilter('魔术/马吉安')">🕌 Magian</button>
+        <button class="filter-btn" onclick="setFilter('西方/浮士德')">⚙️ Faustian</button>
+        <button class="filter-btn" onclick="setFilter('俄罗斯')">🦅 Russian</button>
+        <button class="filter-btn" onclick="setFilter('埃及')">👁️ Egyptian</button>
+        <button class="filter-btn" onclick="setFilter('巴比伦')">🏺 Babylonian</button>
+        <button class="filter-btn" onclick="setFilter('印度')">🛕 Indian</button>
+        <button class="filter-btn" onclick="setFilter('安第斯')">🏔️ Andean</button>
+        <button class="filter-btn" onclick="setFilter('墨西哥')">🐆 Mexican</button>
+    </div>
+
+    <div id="map"></div>
+
+    <div id="immersionPanel" class="immersion-panel">
+        <div class="stylist-badge">✦ AI STYLIST ✦</div>
+        <div class="panel-header">
+            <h2 class="panel-title" id="panelPhase">Phase Name</h2>
+            <button class="close-btn" onclick="document.getElementById('immersionPanel').classList.remove('active')">&times;</button>
+        </div>
+        
+        <div class="immersion-section" style="border-left-color: #fbbf24;">
+            <div class="section-label">🏛️ Travel & Architecture</div>
+            <div class="section-content" id="panelTravel">...</div>
+        </div>
+        
+        <div class="immersion-section" style="border-left-color: #38bdf8;">
+            <div class="section-label">📚 Media & Literature</div>
+            <div class="section-content" id="panelMedia">...</div>
+        </div>
+        
+        <div class="immersion-section" style="border-left-color: #a78bfa;">
+            <div class="section-label">👁️ Daily Observation</div>
+            <div class="section-content" id="panelObservation">...</div>
+        </div>
+        
+        <div class="immersion-section" style="border-left-color: #ec4899;">
+            <div class="section-label">👔 Sartorial Style</div>
+            <div class="section-content" id="panelStyle">...</div>
+        </div>
+
+        <div class="immersion-section" style="border-left-color: #10b981;">
+            <div class="section-label">🍷 Culinary & Diet</div>
+            <div class="section-content" id="panelCulinary">...</div>
+        </div>
+        
+        <div class="immersion-section" style="border-left-color: #f59e0b;">
+            <div class="section-label">💨 Olfactory & Scent</div>
+            <div class="section-content" id="panelScent">...</div>
+        </div>
+        
+        <div class="immersion-section" style="border-left-color: #6366f1;">
+            <div class="section-label">🎵 Acoustic Soundscape</div>
+            <div class="section-content" id="panelSound">...</div>
+        </div>
+        
+        <div class="immersion-section" style="border-left-color: #e11d48;">
+            <div class="section-label">🎭 Social Etiquette</div>
+            <div class="section-content" id="panelEtiquette">...</div>
+        </div>
+    </div>
+
+
+    <div class="timeline-container">
+        <div class="year-display" id="yearValue">1453 CE</div>
+        <div class="era-display" id="eraValue">The Renaissance</div>
+        
+        <!-- Slider spans from ancient Egypt (-4241) to roughly modern day -->
+        <input type="range" id="timeSlider" min="-4500" max="2100" value="1453" step="10">
+    </div>
+
+    <!-- Leaflet JS & Heatmap Plugin -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+    
+    <script>
+        // Initialize Map with a dark, minimalist basemap
+        const map = L.map('map', {
+            zoomControl: false,
+            maxBounds: [[-90, -180], [90, 180]],
+            maxBoundsViscosity: 1.0
+        }).setView([30, 0], 3);
+
+        // CartoDB Dark Matter basemap for a sleek, aesthetic look
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+            subdomains: 'abcd',
+            maxZoom: 10,
+            minZoom: 2,
+            noWrap: true
+        }).addTo(map);
+
+        const markers = [];
+        let allEvents = [];
+        let heatLayer = L.heatLayer([], {
+            radius: 35, 
+            blur: 25, 
+            maxZoom: 10,
+            gradient: {0.4: 'yellow', 0.65: 'orange', 1: 'red'}
+        }).addTo(map);
+        let heatPts = [];
+        let activeCivFilter = "All"; // Store the globally active filter
+
+        // UI Elements
+        const slider = document.getElementById('timeSlider');
+        const yearDisplay = document.getElementById('yearValue');
+        const eraDisplay = document.getElementById('eraValue');
+
+        // Filter Selection Function
+        function setFilter(civKey) {
+            activeCivFilter = civKey;
+            
+            // Update UI Button states
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.classList.remove('active');
+                if (btn.innerText.includes(civKey) || (civKey === 'All' && btn.innerText.includes('All'))) {
+                    btn.classList.add('active');
+                }
+            });
+            
+            // Recalculate timeline slider bounds based on active civilization
+            let filteredYears = [];
+            if (activeCivFilter === "All") {
+                filteredYears = allEvents.map(e => e.Year);
+            } else {
+                filteredYears = allEvents.filter(e => e.Civilization && e.Civilization.includes(activeCivFilter)).map(e => e.Year);
+            }
+            
+            if (filteredYears.length > 0) {
+                // Add 50 years padding to the lifespan
+                const minYear = Math.min(...filteredYears) - 50;
+                const maxYear = Math.max(...filteredYears) + 50;
+                
+                slider.min = minYear;
+                slider.max = maxYear;
+                
+                // Snap the playhead into the new bounds if it fell outside
+                let currentVal = parseInt(slider.value);
+                if (currentVal < minYear || currentVal > maxYear) {
+                    slider.value = minYear;
+                }
+            }
+            
+            // Re-render map elements based on filter
+            updateMapDisplay(parseInt(slider.value));
+        }
+
+        // Format Year string (handle BCE)
+        function formatYear(year) {
+            if (year < 0) return `${Math.abs(year)} BCE`;
+            return `${year} CE`;
+        }
+
+        // Determine Phase Color
+        function getPhaseColor(phase) {
+            if (!phase) return '#fbbf24'; // default gold
+            if (phase.includes('青春')) return '#34d399'; // green (Spring)
+            if (phase.includes('夏') || phase.includes('秋')) return '#fbbf24'; // gold (Summer/Autumn)
+            if (phase.includes('冬') || phase.includes('文明')) return '#60a5fa'; // blue (Winter/Civilization)
+            return '#fbbf24';
+        }
+
+        function getCivDisplay(civ) {
+            const map = {
+                "中华": "🐉 Chinese (Sinic)",
+                "古典": "🏛️ Classical (Apollinian)",
+                "魔术/马吉安": "🕌 Magian (Arabian/Persian)",
+                "西方/浮士德": "⚙️ Western (Faustian)",
+                "俄罗斯": "🦅 Russian",
+                "埃及": "👁️ Egyptian",
+                "巴比伦": "🏺 Babylonian",
+                "印度": "🛕 Indian",
+                "安第斯": "🏔️ Andean (Incan)",
+                "墨西哥": "🐆 Mexican/Mayan"
+            };
+            return map[civ] || civ;
+        }
+
+        // Render events on the map
+        async function loadEvents() {
+            try {
+                // Fetch the consolidated events containing both Major and Minor (Tension) events
+                const response = await fetch('data/consolidated_events.json');
+                allEvents = await response.json();
+                
+                // Set min/max of slider dynamically based on data limits
+                const years = allEvents.map(e => e.Year);
+                const minYear = Math.min(...years) - 100;
+                const maxYear = Math.max(...years) + 100;
+                slider.min = minYear;
+                slider.max = maxYear;
+
+                allEvents.forEach(event => {
+                    if (event.Event_Type === "Quantitative") {
+                        // Background Tension (Heatmap)
+                        const tension = event.Underlying_Tension || 5.0;
+                        const intensity = tension / 10.0;
+                        heatPts.push({
+                            year: event.Year,
+                            civilization: event.Civilization,
+                            latlng: [event.Lat, event.Lng, intensity]
+                        });
+                    } else {
+                        // Qualitative Destiny (Nodes and Arcs)
+                        const markerData = {
+                            year: event.Year,
+                            marker: null,
+                            arc: null,
+                            civilization: event.Civilization || '',
+                            phase: event.Phase || ''
+                        };
+
+                        // Create the HTML for the popup
+                        const popupContent = `
+                            <div class="popup-inner">
+                                <h3 class="popup-title">${event.Event}</h3>
+                                <div class="popup-meta">
+                                    <span>${formatYear(event.Year)}</span>
+                                    <span>${event.Civilization || 'N/A'}</span>
+                                </div>
+                                <div class="popup-desc">${event.Description || ''}</div>
+                                <div class="popup-aspects">
+                                    <div class="aspect-row"><span class="aspect-label">Phase:</span> ${event.Phase || 'N/A'}</div>
+                                    <div class="aspect-row"><span class="aspect-label">政治:</span> ${event['政治观相'] || 'N/A'}</div>
+                                    <div class="aspect-row"><span class="aspect-label">文化:</span> ${event['民族观相'] || 'N/A'}</div>
+                                    <div class="aspect-row" style="margin-top:5px; color:#fbbf24; font-style:italic;">"${event.AI_Justification || ''}"</div>
+                                </div>
+                                <button class="stylist-summon-btn" onclick="openImmersionPanel('${event.Civilization}', '${event.Phase}')">✦ Summon AI Stylist Profile</button>
+                            </div>
+                        `;
+
+                        // Create custom pulsing icon with phase-based coloring
+                        const color = getPhaseColor(event.Phase);
+                        const icon = L.divIcon({
+                            className: 'event-marker',
+                            html: `<div style="width:100%; height:100%; border-radius:50%; background-color:${color}; box-shadow: 0 0 15px ${color};"></div>`,
+                            iconSize: [12, 12],
+                            iconAnchor: [6, 6]
+                        });
+
+                        // Plot it
+                        const m = L.marker([event.Lat, event.Lng], { icon: icon })
+                            .bindPopup(popupContent)
+                            .addTo(map);
+                        markerData.marker = m;
+
+                        // Add Spatial Arc if target exists
+                        if (event.Target_Lat && event.Target_Lng && event.Target_Lat !== 0.0) {
+                            const arcLine = L.polyline(
+                                [[event.Lat, event.Lng], [event.Target_Lat, event.Target_Lng]], 
+                                {color: color, weight: 2, opacity: 0.6, dashArray: '4, 8'}
+                            ).addTo(map);
+                            markerData.arc = arcLine;
+                        }
+
+                        markers.push(markerData);
+                    }
+                });
+
+                // Trigger initial update
+                updateMapDisplay(parseInt(slider.value));
+
+            } catch (error) {
+                console.error("Error loading events.json. Make sure you are running a local server.", error);
+            }
+        }
+
+        function updateMapDisplay(currentYear) {
+            // Update Text
+            yearDisplay.textContent = formatYear(currentYear);
+
+            // Filter logic: Show qualitative events within a tighter +/- 20 year window of the slider
+            const window = 20; 
+            const activeCivs = {}; // Store dynamically found civilizations and their phase
+            
+            markers.forEach(item => {
+                const iconElement = item.marker.getElement();
+                if (!iconElement) return;
+
+                // Check civilization filter
+                const passesFilter = (activeCivFilter === "All" || item.civilization.includes(activeCivFilter));
+
+                if (passesFilter && Math.abs(item.year - currentYear) <= window) {
+                    // Event is exact and passes filter -> Make it glow intensely
+                    iconElement.style.display = 'block';
+                    iconElement.classList.remove('faded');
+                    iconElement.style.transform = 'scale(1.5)';
+                    item.marker.setZIndexOffset(100);
+                    if (item.arc) {
+                        item.arc.setStyle({opacity: 0.9, weight: 3});
+                    }
+                    if (item.civilization && item.civilization !== "N/A" && item.phase) {
+                        activeCivs[item.civilization] = item.phase;
+                    }
+                } else {
+                    // Event is outside epoch or filtered out -> Hide it completely
+                    iconElement.style.display = 'none';
+                    iconElement.classList.add('faded');
+                    iconElement.style.transform = 'scale(1.0)';
+                    item.marker.setZIndexOffset(0);
+                    // Close popup if it fades out
+                    if(item.marker.isPopupOpen()) {
+                        item.marker.closePopup();
+                    }
+                    if (item.arc) {
+                        item.arc.setStyle({opacity: 0, weight: 1});
+                    }
+                }
+            });
+
+            // Update dynamic era text based on active civilizations
+            let eraTextHTML = "";
+            const civKeys = Object.keys(activeCivs);
+            if (civKeys.length === 0) {
+                eraTextHTML = "<span>No active Destiny events in this window</span>";
+            } else {
+                const badges = civKeys.map(civ => {
+                    const phase = activeCivs[civ];
+                    const color = getPhaseColor(phase);
+                    const civLabel = getCivDisplay(civ);
+                    return `<span style="color: ${color}; border: 1px solid ${color}; padding: 2px 6px; border-radius: 4px;">${civLabel}: ${phase}</span>`;
+                });
+                eraTextHTML = badges.join("");
+            }
+            eraDisplay.innerHTML = eraTextHTML;
+
+            // Heatmap logic: Filter by civilization AND show tension that built up over the preceding 50 years
+            const activeHeat = heatPts.filter(pt => {
+                const passesFilter = (activeCivFilter === "All" || (pt.civilization && pt.civilization.includes(activeCivFilter)));
+                return passesFilter && (currentYear >= pt.year && currentYear < pt.year + 50);
+            }).map(pt => pt.latlng);
+            heatLayer.setLatLngs(activeHeat);
+        }
+
+        // Listener for the slider
+        slider.addEventListener('input', (e) => {
+            updateMapDisplay(parseInt(e.target.value));
+        });
+
+
+        let physiognomyProfiles = [];
+
+        async function loadProfiles() {
+            try {
+                const response = await fetch('data/physiognomy_profiles.json');
+                physiognomyProfiles = await response.json();
+            } catch (e) {
+                console.error("Failed to load profiles", e);
+            }
+        }
+
+        // Helper to find best matching profile
+        function findProfileForPhase(civ, phase) {
+            if (!physiognomyProfiles.length) return null;
+            
+            let p = phase || '';
+            let c = civ || '';
+            
+            // Note: Data has been strictly normalized to the 10 Spenglerian Civilizations
+            if (c === "古典") {
+                if (p.includes("青春") || p.includes("春") || p.includes("文化")) return physiognomyProfiles[0];
+                if (p.includes("冬") || p.includes("晚") || p.includes("衰落") || p.includes("帝国") || p.includes("文明")) return physiognomyProfiles[2];
+                return physiognomyProfiles[1]; 
+            }
+            
+            if (c === "西方/浮士德" || c === "俄罗斯") { // Treat Russian mostly under Faustian aesthetic for now
+                if (p.includes("春") || p.includes("中世纪") || p.includes("宗教") || p.includes("文化")) return physiognomyProfiles[3];
+                if (p.includes("冬") || p.includes("文明") || p.includes("晚") || p.includes("工业") || p.includes("帝国") || p.includes("文明化")) return physiognomyProfiles[5];
+                return physiognomyProfiles[4]; 
+            }
+            
+            if (c === "中华") { // Treat Japanese under Chinese aesthetic per Spengler
+                if (p.includes("春") || p.includes("文化")) return physiognomyProfiles[6];
+                if (p.includes("冬") || p.includes("文明") || p.includes("帝国") || p.includes("衰颓")) return physiognomyProfiles[8];
+                return physiognomyProfiles[7]; 
+            }
+            
+            if (c === "魔术/马吉安") return physiognomyProfiles[9]; 
+            if (c === "印度") return physiognomyProfiles[10];
+            if (c === "埃及") return physiognomyProfiles[11]; 
+            if (c === "巴比伦") return physiognomyProfiles[12];
+            
+            // Generic fallback
+            if (p.includes("冬") || p.includes("文明") || p.includes("帝国")) return physiognomyProfiles[2];
+            return physiognomyProfiles[0]; 
+        }
+
+        function openImmersionPanel(civ, phase) {
+            const profile = findProfileForPhase(civ, phase);
+            if (!profile) return;
+            
+            document.getElementById('panelPhase').textContent = profile.phase_name;
+            document.getElementById('panelTravel').textContent = profile.travel_architecture;
+            document.getElementById('panelMedia').textContent = profile.media_literature;
+            document.getElementById('panelObservation').textContent = profile.daily_observation;
+            document.getElementById('panelStyle').textContent = profile.sartorial_style;
+            document.getElementById('panelCulinary').textContent = profile.culinary_diet;
+            document.getElementById('panelScent').textContent = profile.olfactory_scent;
+            document.getElementById('panelSound').textContent = profile.acoustic_soundscape;
+            document.getElementById('panelEtiquette').textContent = profile.social_etiquette;
+            
+            document.getElementById('immersionPanel').classList.add('active');
+        }
+        
+        // Initialize
+        async function init() {
+            await loadProfiles();
+            await loadEvents();
+        }
+        
+        init();
+    </script>
+</body>
+</html>
